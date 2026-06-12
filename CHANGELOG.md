@@ -6,10 +6,15 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Streamable HTTP transport (`growthbook-mcp-http` bin, `npm run start:http`) — stateless, suitable for Docker/Kubernetes and reverse-proxy deployments. Bearer-token auth required by default (`MCP_SERVER_TOKEN`) with explicit loopback-only opt-out (`MCP_NO_AUTH=true`); DNS-rebinding protection via Host header validation (`MCP_ALLOWED_HOSTS`); unauthenticated `GET /health` for probes. Supersedes #52 (thanks @oneslash for the groundwork) and closes growthbook/growthbook#6077.
 - `get_fact_table` tool — fetch a single fact table by id (columns, SQL, datasource, user id types) for analytics and metric configuration
 - `list_fact_tables` tool — list fact tables with pagination and optional project or data source filters; use ids for product analytics and fact metrics workflows
 - `create_metric_exploration` tool — chart metric data over time with configurable date ranges and chart types, returns visualization data and a link to view in GrowthBook
 - `create_fact_table_exploration` tool — run product-analytics queries directly against a fact table (row count, unit count, sum of a column) with the same chart and date-range options as metric exploration
+
+### Fixed
+
+- Experiment progress notifications now carry `relatedRequestId` (sent via the request context), so they are delivered on the Streamable HTTP transport instead of being silently dropped. Behavior over stdio is unchanged.
 
 ### Changed
 

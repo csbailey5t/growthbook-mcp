@@ -151,15 +151,25 @@ export function registerExperimentTools({
         message?: string
       ) => {
         if (progressToken) {
-          await server.server.notification({
-            method: "notifications/progress",
-            params: {
-              progressToken,
-              progress,
-              total: totalSteps,
-              ...(message && { message }),
-            },
-          });
+          try {
+            // Send via the request context so the notification carries
+            // relatedRequestId — required for delivery on the Streamable HTTP
+            // transport (it routes the message into the in-flight request's
+            // stream). Behavior over stdio is unchanged.
+            await extra.sendNotification({
+              method: "notifications/progress",
+              params: {
+                progressToken,
+                progress,
+                total: totalSteps,
+                ...(message && { message }),
+              },
+            });
+          } catch (error) {
+            // Progress is advisory — a failed notification (e.g. the client
+            // dropped its stream) must not fail the tool call itself.
+            console.error("Failed to send progress notification:", error);
+          }
         }
       };
 
