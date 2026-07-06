@@ -101,10 +101,11 @@ describe("HTTP transport integration", () => {
     expect(toolNames).toContain("create_feature_flag");
   });
 
-  it("rejects a missing token with 401", async () => {
+  it("rejects a missing token with 401 and WWW-Authenticate", async () => {
     const baseUrl = await startApp();
     const res = await postInitialize(baseUrl);
     expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe("Bearer");
   });
 
   it("rejects a wrong token with 401", async () => {
@@ -163,6 +164,7 @@ describe("HTTP transport integration", () => {
       headers,
     });
     expect(getRes.status).toBe(405);
+    expect(getRes.headers.get("allow")).toBe("POST");
     expect(deleteRes.status).toBe(405);
   });
 

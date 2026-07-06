@@ -10,8 +10,7 @@ function loadConfig() {
       httpConfig: resolveHttpConfig(),
     };
   } catch (error) {
-    // Configuration errors are refusals with actionable messages — print
-    // them cleanly instead of a stack trace.
+    // Config errors carry actionable messages — print them without a stack trace.
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }

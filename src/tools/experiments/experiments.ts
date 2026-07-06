@@ -153,9 +153,7 @@ export function registerExperimentTools({
         if (progressToken) {
           try {
             // Send via the request context so the notification carries
-            // relatedRequestId — required for delivery on the Streamable HTTP
-            // transport (it routes the message into the in-flight request's
-            // stream). Behavior over stdio is unchanged.
+            // relatedRequestId, required for delivery over Streamable HTTP.
             await extra.sendNotification({
               method: "notifications/progress",
               params: {
@@ -166,8 +164,7 @@ export function registerExperimentTools({
               },
             });
           } catch (error) {
-            // Progress is advisory — a failed notification (e.g. the client
-            // dropped its stream) must not fail the tool call itself.
+            // Progress is advisory — never fail the tool call over it.
             console.error("Failed to send progress notification:", error);
           }
         }

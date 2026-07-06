@@ -34,19 +34,11 @@ export interface HttpConfig {
 
 /**
  * Resolves and validates HTTP transport configuration from environment
- * variables. Invalid or unsafe configurations throw with an actionable
- * message rather than being silently corrected.
- *
- * Security model:
- * - A bearer token (MCP_SERVER_TOKEN) is required by default. The server can
- *   create and modify GrowthBook resources, and every HTTP client shares the
- *   server's GB_API_KEY identity — the token is what stands between the
- *   network and that credential.
- * - MCP_NO_AUTH=true opts out of the token, but only for configurations that
- *   cannot be reached beyond this machine: a loopback bind with no extra
- *   allowed hostnames (extra hostnames imply a reverse proxy in front).
- * - Non-loopback binds require MCP_ALLOWED_HOSTS so Host-header validation
- *   (DNS-rebinding protection) knows what to accept.
+ * variables. Every HTTP client shares the server's GB_API_KEY identity, so a
+ * bearer token (MCP_SERVER_TOKEN) is required by default and MCP_NO_AUTH=true
+ * is accepted only for configurations unreachable beyond this machine. Unsafe
+ * combinations throw with an actionable message rather than being silently
+ * corrected.
  */
 export function resolveHttpConfig(
   env: NodeJS.ProcessEnv = process.env
@@ -56,7 +48,7 @@ export function resolveHttpConfig(
   const path = resolvePath(env.MCP_HTTP_PATH);
   const token = env.MCP_SERVER_TOKEN?.trim() || undefined;
   const allowedHosts = resolveAllowedHosts(env.MCP_ALLOWED_HOSTS);
-  const isLoopback = LOOPBACK_HOSTS.has(host);
+  const isLoopback = LOOPBACK_HOSTS.has(host.toLowerCase());
 
   if (!isLoopback && !allowedHosts) {
     throw new Error(
@@ -93,12 +85,8 @@ export function resolveHttpConfig(
 
 /**
  * Builds the Express app for the Streamable HTTP transport. Does not listen;
- * the caller owns the listener (and tests bind to an ephemeral port).
- *
- * The transport is stateless: every POST gets a fresh server + transport
- * pair, so the endpoint scales horizontally with no session affinity. All
- * GrowthBook tools are request/response; in-flight progress notifications
- * are delivered on the request's own stream.
+ * the caller owns the listener. The transport is stateless — every POST gets
+ * a fresh server + transport pair — so no session affinity is needed.
  */
 export function createHttpApp(
   config: HttpConfig,
@@ -106,24 +94,23 @@ export function createHttpApp(
 ): Express {
   const app = express();
 
-  // Health endpoint first: reachable by infrastructure probes regardless of
-  // Host header or auth. Returns no body — nothing to leak.
+  // Registered before host validation and auth so probes always reach it.
   app.get("/health", (_req, res) => {
     res.sendStatus(200);
   });
 
-  // DNS-rebinding protection (single layer, at the HTTP edge). Host header
-  // hostnames are validated port-agnostically by the SDK middleware.
+  // DNS-rebinding protection: the SDK middleware validates Host header
+  // hostnames port-agnostically.
   app.use(
     config.allowedHosts
       ? hostHeaderValidation(config.allowedHosts)
       : localhostHostValidation()
   );
-  app.use(express.json());
 
   if (config.token) {
     app.use(config.path, requireBearerToken(config.token));
   }
+  app.use(express.json());
 
   app.post(config.path, async (req, res) => {
     const server = createServer();
@@ -131,9 +118,8 @@ export function createHttpApp(
       sessionIdGenerator: undefined, // stateless mode
     });
 
-    // "close" fires once the response completes (or the client disconnects
-    // mid-stream), so every request cleans up its own pair. Close failures
-    // must not become unhandled rejections.
+    // "close" fires when the response completes or the client disconnects;
+    // close failures must not become unhandled rejections.
     res.on("close", () => {
       transport.close().catch(() => {});
       server.close().catch(() => {});
@@ -151,6 +137,7 @@ export function createHttpApp(
   });
 
   const methodNotAllowed = (_req: Request, res: Response) => {
+    res.set("Allow", "POST");
     sendJsonRpcError(
       res,
       405,
@@ -238,6 +225,7 @@ function requireBearerToken(token: string) {
       return;
     }
 
+    res.set("WWW-Authenticate", "Bearer");
     sendJsonRpcError(res, 401, -32001, "Unauthorized");
   };
 }

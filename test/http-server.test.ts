@@ -71,6 +71,14 @@ describe("resolveHttpConfig", () => {
     expect(config.token).toBeUndefined();
   });
 
+  it("matches loopback hosts case-insensitively", () => {
+    const config = resolveHttpConfig({
+      MCP_NO_AUTH: "true",
+      MCP_HTTP_HOST: "Localhost",
+    });
+    expect(config.token).toBeUndefined();
+  });
+
   it("rejects MCP_NO_AUTH=true on a non-loopback host", () => {
     expect(() =>
       resolveHttpConfig({
